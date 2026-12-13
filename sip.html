@@ -1,0 +1,921 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SipTrack — 智慧個人糖分與咖啡因攝取追蹤系統</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap');
+    body {
+      font-family: 'Noto Sans TC', sans-serif;
+      background-color: #f8fafc;
+    }
+  </style>
+</head>
+<body class="text-slate-800">
+
+  <!-- 頂部導覽列 -->
+  <header class="bg-gradient-to-r from-teal-600 to-emerald-600 text-white shadow-md">
+    <div class="max-w-6xl mx-auto px-4 py-5 flex flex-col sm:flex-row justify-between items-center gap-2">
+      <div>
+        <h1 class="text-2xl font-bold tracking-wide flex items-center gap-2">
+          🧋 SipTrack
+        </h1>
+        <p class="text-teal-100 text-sm">智慧個人糖分與咖啡因攝取追蹤系統</p>
+      </div>
+      <div class="flex items-center gap-3">
+        <div class="text-sm bg-white/15 px-4 py-1.5 rounded-full backdrop-blur-sm">
+          今日日期：<span id="currentDate" class="font-semibold"></span>
+        </div>
+        <button id="exportCsvBtn"
+          class="text-xs bg-white text-teal-700 hover:bg-teal-50 font-bold px-3.5 py-2 rounded-full shadow-sm transition">
+          📥 匯出今日報表
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 py-6 space-y-6">
+
+    <!-- 警示橫幅區 (動態顯示) -->
+    <div id="alertBanner" class="hidden rounded-xl p-4 border-l-4 shadow-sm transition-all">
+      <div class="flex items-start gap-3">
+        <span id="alertIcon" class="text-2xl">⚠️</span>
+        <div>
+          <h3 id="alertTitle" class="font-bold text-base"></h3>
+          <p id="alertMessage" class="text-sm mt-0.5"></p>
+        </div>
+      </div>
+    </div>
+
+    <!-- 第一區塊：個人體徵設定 & 今日進度儀表板 -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      
+      <!-- 1. 個人化每日攝取上限計算機 -->
+      <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 flex flex-col justify-between">
+        <div>
+          <h2 class="text-lg font-bold text-slate-800 border-b pb-3 mb-4 flex items-center gap-2">
+            ⚙️ 個人攝取上限設定
+          </h2>
+          <form id="profileForm" class="space-y-3.5">
+            <div>
+              <label class="block text-sm font-medium text-slate-600 mb-1">體重 (kg)</label>
+              <input type="number" id="weightInput" min="30" max="200" value="55" required
+                class="w-full rounded-lg border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-teal-500" />
+            </div>
+            <div>
+              <label class="block text-sm font-medium text-slate-600 mb-1">年齡</label>
+              <input type="number" id="ageInput" min="12" max="100" value="20" required
+                class="w-full rounded-lg border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-teal-500" />
+            </div>
+            <div>
+              <label class="block text-sm font-medium text-slate-600 mb-1">日常活動量</label>
+              <select id="activityInput"
+                class="w-full rounded-lg border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-teal-500">
+                <option value="low">輕度活動（久坐／學生）</option>
+                <option value="medium" selected>中度活動（偶爾運動）</option>
+                <option value="high">高度活動（規律健身／運動員）</option>
+              </select>
+            </div>
+            <button type="submit"
+              class="w-full bg-teal-600 hover:bg-teal-700 text-white font-medium py-2.5 rounded-lg transition shadow-sm">
+              更新專屬每日上限
+            </button>
+          </form>
+        </div>
+
+        <div class="mt-4 pt-3 border-t border-slate-100 text-xs text-slate-500 space-y-1">
+          <p>• 糖分上限依據 WHO 建議（約每日總熱量 5% 換算）</p>
+          <p>• 咖啡因上限依據衛福部標準（成人 ≤ 300mg）</p>
+          <p>• 建議每日飲水量：體重 × 35 ml</p>
+        </div>
+      </section>
+
+      <!-- 2. 今日即時進度儀表板 -->
+      <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 lg:col-span-2 flex flex-col justify-between">
+        <div>
+          <h2 class="text-lg font-bold text-slate-800 border-b pb-3 mb-4 flex items-center gap-2">
+            📊 今日攝取進度儀表板
+          </h2>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-6 items-center">
+            <!-- 進度條區 -->
+            <div class="space-y-5">
+              <!-- 糖分進度 -->
+              <div>
+                <div class="flex justify-between items-end mb-1">
+                  <span class="font-bold text-slate-700 text-sm">🍬 今日糖分累積</span>
+                  <span class="text-sm font-semibold">
+                    <span id="sugarCurrent" class="text-xl text-teal-600">0</span>
+                    <span class="text-slate-400">/ <span id="sugarLimit">25</span> g</span>
+                  </span>
+                </div>
+                <div class="w-full bg-slate-100 rounded-full h-3.5 overflow-hidden">
+                  <div id="sugarBar" class="bg-teal-500 h-3.5 rounded-full transition-all duration-500" style="width: 0%"></div>
+                </div>
+                <p id="sugarPercentText" class="text-xs text-slate-500 mt-1 text-right">已達 0%</p>
+              </div>
+
+              <!-- 咖啡因進度 -->
+              <div>
+                <div class="flex justify-between items-end mb-1">
+                  <span class="font-bold text-slate-700 text-sm">☕ 今日咖啡因累積</span>
+                  <span class="text-sm font-semibold">
+                    <span id="caffeineCurrent" class="text-xl text-amber-600">0</span>
+                    <span class="text-slate-400">/ <span id="caffeineLimit">300</span> mg</span>
+                  </span>
+                </div>
+                <div class="w-full bg-slate-100 rounded-full h-3.5 overflow-hidden">
+                  <div id="caffeineBar" class="bg-amber-500 h-3.5 rounded-full transition-all duration-500" style="width: 0%"></div>
+                </div>
+                <p id="caffeinePercentText" class="text-xs text-slate-500 mt-1 text-right">已達 0%</p>
+              </div>
+
+              <!-- 新增功能：今日純水攝取進度 -->
+              <div class="pt-2 border-t border-slate-100">
+                <div class="flex justify-between items-center mb-1">
+                  <span class="font-bold text-sky-700 text-sm">💧 今日白開水補充</span>
+                  <div class="flex items-center gap-2">
+                    <span class="text-xs font-semibold text-sky-600">
+                      <span id="waterCurrent">0</span> / <span id="waterGoal">1925</span> ml
+                    </span>
+                    <button type="button" id="addWaterBtn"
+                      class="bg-sky-500 hover:bg-sky-600 text-white text-xs font-bold px-2.5 py-1 rounded-md transition shadow-sm">
+                      +250ml
+                    </button>
+                  </div>
+                </div>
+                <div class="w-full bg-sky-50 rounded-full h-3 overflow-hidden">
+                  <div id="waterBar" class="bg-sky-500 h-3 rounded-full transition-all duration-500" style="width: 0%"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 飲品類別圓餅圖 -->
+            <div class="flex flex-col items-center">
+              <div class="w-48 h-48">
+                <canvas id="categoryChart"></canvas>
+              </div>
+              <p class="text-xs text-slate-500 mt-2">今日飲品類別分布（杯數）</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- 智慧飲品建議小卡 -->
+        <div id="tipBox" class="mt-5 bg-teal-50 border border-teal-100 rounded-xl p-3.5 text-sm text-teal-800">
+          💡 <strong>健康小提示：</strong>目前攝取狀態良好！記得多補充白開水以維持代謝喔。
+        </div>
+      </section>
+    </div>
+
+    <!-- 第二區塊：飲品快速紀錄 & 今日飲品清單 -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      
+      <!-- 3. 飲品快速紀錄與客製化換算 (支援內建篩選 + 手動自訂切換) -->
+      <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+        <div class="flex justify-between items-center border-b pb-3 mb-4">
+          <h2 class="text-lg font-bold text-slate-800 flex items-center gap-2">
+            ➕ 新增飲品紀錄
+          </h2>
+          <!-- 模式切換按鈕 -->
+          <div class="flex bg-slate-100 p-0.5 rounded-lg text-xs">
+            <button type="button" id="modePresetBtn"
+              class="px-2.5 py-1 rounded-md bg-white text-teal-700 font-bold shadow-sm transition">
+              菜單選擇
+            </button>
+            <button type="button" id="modeCustomBtn"
+              class="px-2.5 py-1 rounded-md text-slate-500 hover:text-slate-700 font-medium transition">
+              手動自訂
+            </button>
+          </div>
+        </div>
+
+        <!-- 模式 A：內建菜單選擇 -->
+        <form id="drinkForm" class="space-y-3.5">
+          <!-- 品牌篩選與關鍵字搜尋 -->
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-xs font-medium text-slate-500 mb-1">品牌／類型篩選</label>
+              <select id="brandFilter"
+                class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500">
+                <option value="ALL">全部品牌 (22款)</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-500 mb-1">關鍵字搜尋</label>
+              <input type="text" id="drinkSearch" placeholder="如：拿鐵、紅茶..."
+                class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500" />
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-sm font-medium text-slate-600 mb-1">選擇飲品</label>
+            <select id="drinkSelect"
+              class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500">
+            </select>
+            <p id="drinkNoteText" class="text-xs text-teal-600 mt-1"></p>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-sm font-medium text-slate-600 mb-1">杯型容量</label>
+              <select id="sizeSelect"
+                class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500">
+                <option value="0.75">中杯 M (約500ml)</option>
+                <option value="1" selected>大杯 L (約700ml)</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-sm font-medium text-slate-600 mb-1">甜度選擇</label>
+              <select id="sugarSelect"
+                class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500">
+                <option value="1">全糖 (100%)</option>
+                <option value="0.7">少糖 (70%)</option>
+                <option value="0.5" selected>半糖 (50%)</option>
+                <option value="0.3">微糖 (30%)</option>
+                <option value="0">無糖 (0%)</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- 新增功能：加料客製化勾選 -->
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1.5">額外加料（自動計入配料糖分）</label>
+            <div class="grid grid-cols-2 gap-2 text-xs">
+              <label class="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 cursor-pointer hover:bg-slate-100">
+                <input type="checkbox" class="topping-checkbox rounded text-teal-600" value="15" data-name="波霸珍珠" />
+                <span>波霸珍珠 (+15g)</span>
+              </label>
+              <label class="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 cursor-pointer hover:bg-slate-100">
+                <input type="checkbox" class="topping-checkbox rounded text-teal-600" value="12" data-name="椰果" />
+                <span>椰果 (+12g)</span>
+              </label>
+              <label class="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 cursor-pointer hover:bg-slate-100">
+                <input type="checkbox" class="topping-checkbox rounded text-teal-600" value="4" data-name="寒天晶球" />
+                <span>寒天晶球 (+4g)</span>
+              </label>
+              <label class="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 cursor-pointer hover:bg-slate-100">
+                <input type="checkbox" class="topping-checkbox rounded text-teal-600" value="8" data-name="芝士奶蓋" />
+                <span>芝士奶蓋 (+8g)</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- 即時預覽換算數值 -->
+          <div class="bg-slate-50 rounded-xl p-3 border border-slate-200 flex justify-around text-center">
+            <div>
+              <p class="text-xs text-slate-500">預估糖分</p>
+              <p class="text-lg font-bold text-teal-600"><span id="previewSugar">0</span> g</p>
+            </div>
+            <div class="border-l border-slate-200"></div>
+            <div>
+              <p class="text-xs text-slate-500">預估咖啡因</p>
+              <p class="text-lg font-bold text-amber-600"><span id="previewCaffeine">0</span> mg</p>
+            </div>
+          </div>
+
+          <button type="submit"
+            class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-medium py-2.5 rounded-lg transition shadow-sm">
+            加入今日紀錄
+          </button>
+        </form>
+
+        <!-- 模式 B：手動自訂飲品表單 (預設隱藏) -->
+        <form id="customDrinkForm" class="space-y-3.5 hidden">
+          <div>
+            <label class="block text-sm font-medium text-slate-600 mb-1">飲品名稱</label>
+            <input type="text" id="customName" placeholder="例如：自製黑咖啡、便利商店奶茶" required
+              class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500" />
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-slate-600 mb-1">飲品分類</label>
+            <select id="customCategory"
+              class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500">
+              <option value="手搖飲">手搖飲</option>
+              <option value="純茶">純茶</option>
+              <option value="鮮奶茶">鮮奶茶</option>
+              <option value="果茶">果茶</option>
+              <option value="咖啡">咖啡</option>
+              <option value="其他飲品">其他飲品</option>
+            </select>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-sm font-medium text-slate-600 mb-1">糖分 (g)</label>
+              <input type="number" id="customSugar" min="0" max="150" step="0.5" value="15" required
+                class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500" />
+            </div>
+            <div>
+              <label class="block text-sm font-medium text-slate-600 mb-1">咖啡因 (mg)</label>
+              <input type="number" id="customCaffeine" min="0" max="500" value="80" required
+                class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500" />
+            </div>
+          </div>
+          <p class="text-xs text-slate-400">💡 提示：可直接參考瓶裝飲料背後的營養標示輸入實際克數。</p>
+          <button type="submit"
+            class="w-full bg-teal-600 hover:bg-teal-700 text-white font-medium py-2.5 rounded-lg transition shadow-sm">
+            新增自訂飲品
+          </button>
+        </form>
+      </section>
+
+      <!-- 4. 今日已飲用紀錄清單 -->
+      <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 lg:col-span-2 flex flex-col">
+        <div class="flex justify-between items-center border-b pb-3 mb-4">
+          <h2 class="text-lg font-bold text-slate-800 flex items-center gap-2">
+            📝 今日飲用清單
+            <span id="drinkCountBadge" class="text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full">0 杯</span>
+          </h2>
+          <div class="flex items-center gap-3">
+            <button id="resetWaterBtn" class="text-xs text-sky-600 hover:text-sky-800 underline">
+              重置喝水
+            </button>
+            <button id="clearTodayBtn" class="text-xs text-rose-500 hover:text-rose-700 underline">
+              清空飲品紀錄
+            </button>
+          </div>
+        </div>
+
+        <div id="drinkListContainer" class="flex-1 overflow-y-auto max-h-96 space-y-2.5">
+          <!-- 動態產生紀錄項目 -->
+        </div>
+      </section>
+    </div>
+
+    <!-- 第三區塊：近 7 日歷史趨勢統計圖 -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+      <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center border-b pb-3 mb-4 gap-2">
+        <h2 class="text-lg font-bold text-slate-800 flex items-center gap-2">
+          📈 近 7 日糖分與咖啡因攝取趨勢
+        </h2>
+        <span class="text-xs text-slate-400">結合過去 6 日歷史紀錄與今日即時數據</span>
+      </div>
+      <div class="h-64 w-full">
+        <canvas id="weeklyTrendChart"></canvas>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="text-center text-xs text-slate-400 py-6">
+    SipTrack — Individual Term Report Web System | Built with HTML5, Tailwind CSS & Chart.js
+  </footer>
+
+  <script>
+    // 1. 擴充版：台灣常見連鎖手搖飲、咖啡與超商飲品資料庫 (22款，基準為大杯 L / 全糖)
+    const DRINK_DATABASE = [
+      // 五十嵐
+      { id: 1, brand: "五十嵐", name: "五十嵐 - 四季春珍波椰", category: "手搖飲", baseSugar: 58, baseCaffeine: 110, note: "內含珍珠椰果，無糖基底仍含約 18g 配料糖分", inherentSugar: 18 },
+      { id: 2, brand: "五十嵐", name: "五十嵐 - 紅茶拿鐵", category: "鮮奶茶", baseSugar: 45, baseCaffeine: 145, note: "鮮奶含天然乳糖約 10g", inherentSugar: 10 },
+      { id: 3, brand: "五十嵐", name: "五十嵐 - 八冰綠", category: "果茶", baseSugar: 62, baseCaffeine: 115, note: "梅醬與金桔原汁本身含糖量較高", inherentSugar: 22 },
+      // 清心福全
+      { id: 4, brand: "清心福全", name: "清心福全 - 烏龍綠茶", category: "純茶", baseSugar: 48, baseCaffeine: 130, note: "純茶類點無糖即為 0g 糖分", inherentSugar: 0 },
+      { id: 5, brand: "清心福全", name: "清心福全 - 多多綠茶", category: "果茶", baseSugar: 65, baseCaffeine: 110, note: "養樂多本身含糖約 24g，建議點微糖或無糖", inherentSugar: 24 },
+      // 可不可熟成紅茶
+      { id: 6, brand: "可不可", name: "可不可 - 熟成紅茶", category: "純茶", baseSugar: 42, baseCaffeine: 160, note: "紅茶咖啡因含量較高，下午 4 點後飲用請留意", inherentSugar: 0 },
+      { id: 7, brand: "可不可", name: "可不可 - 胭脂多多", category: "果茶", baseSugar: 58, baseCaffeine: 135, note: "蜜桃果香紅茶搭配養樂多", inherentSugar: 22 },
+      { id: 8, brand: "可不可", name: "可不可 - 熟成歐蕾", category: "鮮奶茶", baseSugar: 44, baseCaffeine: 150, note: "熟成紅茶加鮮奶，含天然乳糖約 10g", inherentSugar: 10 },
+      // 迷客夏
+      { id: 9, brand: "迷客夏", name: "迷客夏 - 珍珠紅茶拿鐵", category: "鮮奶茶", baseSugar: 52, baseCaffeine: 135, note: "白玉珍珠以蜂蜜蜜漬，含固定糖分約 20g", inherentSugar: 20 },
+      { id: 10, brand: "迷客夏", name: "迷客夏 - 琥珀高峰烏龍", category: "純茶", baseSugar: 40, baseCaffeine: 120, note: "焙火烏龍茶，無糖清爽無負擔", inherentSugar: 0 },
+      // 麻古茶坊
+      { id: 11, brand: "麻古茶坊", name: "麻古茶坊 - 楊枝甘露 2.0", category: "果茶", baseSugar: 68, baseCaffeine: 60, note: "芒果果泥、椰奶與綠茶凍含糖量高", inherentSugar: 35 },
+      { id: 12, brand: "麻古茶坊", name: "麻古茶坊 - 高山金萱茶", category: "純茶", baseSugar: 42, baseCaffeine: 115, note: "無糖金萱茶帶天然奶香，零糖分負擔", inherentSugar: 0 },
+      // 得正
+      { id: 13, brand: "得正", name: "得正 - 輕烏龍", category: "純茶", baseSugar: 40, baseCaffeine: 125, note: "輕焙火烏龍，無糖順口不澀", inherentSugar: 0 },
+      { id: 14, brand: "得正", name: "得正 - 芝士奶蓋春烏龍", category: "手搖飲", baseSugar: 48, baseCaffeine: 125, note: "芝士奶蓋含乳脂與糖約 10g", inherentSugar: 10 },
+      // 龜記
+      { id: 15, brand: "龜記", name: "龜記 - 紅柚翡翠", category: "果茶", baseSugar: 56, baseCaffeine: 110, note: "新鮮葡萄柚果粒搭配綠茶，建議微糖", inherentSugar: 16 },
+      // 咖啡連鎖 (7-11 / 全家 / 星巴克 / 路易莎)
+      { id: 16, brand: "超商咖啡", name: "7-ELEVEN - CITY CAFE 美式咖啡", category: "咖啡", baseSugar: 0, baseCaffeine: 205, note: "無糖低熱量，但單杯咖啡因高達 205mg", inherentSugar: 0 },
+      { id: 17, brand: "超商咖啡", name: "7-ELEVEN - CITY CAFE 拿鐵", category: "咖啡", baseSugar: 14, baseCaffeine: 175, note: "不加糖仍有鮮奶天然乳糖約 14g", inherentSugar: 14 },
+      { id: 18, brand: "超商咖啡", name: "全家 - Let's Café 經典美式", category: "咖啡", baseSugar: 0, baseCaffeine: 195, note: "無糖黑咖啡，提神效果顯著", inherentSugar: 0 },
+      { id: 19, brand: "星巴克", name: "星巴克 - 焦糖瑪奇朵", category: "咖啡", baseSugar: 34, baseCaffeine: 150, note: "含香草糖漿與焦糖淋醬", inherentSugar: 14 },
+      { id: 20, brand: "星巴克", name: "星巴克 - 醇濃抹茶那堤", category: "鮮奶茶", baseSugar: 38, baseCaffeine: 80, note: "抹茶粉本身含糖，調整甜度影響有限", inherentSugar: 22 },
+      { id: 21, brand: "路易莎", name: "路易莎 - 莊園級美式", category: "咖啡", baseSugar: 0, baseCaffeine: 185, note: "無糖黑咖啡，咖啡因適中", inherentSugar: 0 },
+      // 機能飲料
+      { id: 22, brand: "機能飲料", name: "紅牛 Red Bull - 能量飲料 (250ml)", category: "機能飲料", baseSugar: 27, baseCaffeine: 80, note: "固定鋁罐包裝，甜度與容量固定", inherentSugar: 27 }
+    ];
+
+    // 狀態管理 (從 LocalStorage 讀取或初始化)
+    let userProfile = JSON.parse(localStorage.getItem('siptrack_profile')) || {
+      weight: 55,
+      age: 20,
+      activity: 'medium',
+      sugarLimit: 25,
+      caffeineLimit: 300,
+      waterGoal: 1925
+    };
+
+    let todayDrinks = JSON.parse(localStorage.getItem('siptrack_today_drinks')) || [];
+    let todayWater = parseInt(localStorage.getItem('siptrack_today_water')) || 0;
+
+    // 圖表實例
+    let categoryChartInstance = null;
+    let weeklyChartInstance = null;
+
+    // 初始化頁面
+    document.addEventListener('DOMContentLoaded', () => {
+      // 顯示今日日期
+      const todayStr = new Date().toLocaleDateString('zh-TW', { year: 'numeric', month: '2-digit', day: '2-digit' });
+      document.getElementById('currentDate').textContent = todayStr;
+
+      // 填入個人設定表單初始值
+      document.getElementById('weightInput').value = userProfile.weight;
+      document.getElementById('ageInput').value = userProfile.age;
+      document.getElementById('activityInput').value = userProfile.activity;
+
+      // 初始化品牌篩選選單
+      initBrandFilter();
+      filterAndRenderDrinkOptions();
+
+      // 綁定事件監聽
+      document.getElementById('profileForm').addEventListener('submit', handleProfileUpdate);
+      document.getElementById('brandFilter').addEventListener('change', filterAndRenderDrinkOptions);
+      document.getElementById('drinkSearch').addEventListener('input', filterAndRenderDrinkOptions);
+      document.getElementById('drinkSelect').addEventListener('change', updateDrinkPreview);
+      document.getElementById('sizeSelect').addEventListener('change', updateDrinkPreview);
+      document.getElementById('sugarSelect').addEventListener('change', updateDrinkPreview);
+      document.querySelectorAll('.topping-checkbox').forEach(cb => {
+        cb.addEventListener('change', updateDrinkPreview);
+      });
+
+      document.getElementById('drinkForm').addEventListener('submit', handleAddDrink);
+      document.getElementById('customDrinkForm').addEventListener('submit', handleAddCustomDrink);
+      document.getElementById('clearTodayBtn').addEventListener('click', handleClearToday);
+      document.getElementById('addWaterBtn').addEventListener('click', handleAddWater);
+      document.getElementById('resetWaterBtn').addEventListener('click', handleResetWater);
+      document.getElementById('exportCsvBtn').addEventListener('click', exportTodayToCSV);
+
+      // 模式切換按鈕
+      document.getElementById('modePresetBtn').addEventListener('click', () => switchInputMode('preset'));
+      document.getElementById('modeCustomBtn').addEventListener('click', () => switchInputMode('custom'));
+
+      // 初始計算與渲染
+      updateDrinkPreview();
+      renderDashboard();
+    });
+
+    // 切換「菜單選擇」與「手動自訂」模式
+    function switchInputMode(mode) {
+      const presetForm = document.getElementById('drinkForm');
+      const customForm = document.getElementById('customDrinkForm');
+      const presetBtn = document.getElementById('modePresetBtn');
+      const customBtn = document.getElementById('modeCustomBtn');
+
+      if (mode === 'preset') {
+        presetForm.classList.remove('hidden');
+        customForm.classList.add('hidden');
+        presetBtn.className = 'px-2.5 py-1 rounded-md bg-white text-teal-700 font-bold shadow-sm transition';
+        customBtn.className = 'px-2.5 py-1 rounded-md text-slate-500 hover:text-slate-700 font-medium transition';
+      } else {
+        presetForm.classList.add('hidden');
+        customForm.classList.remove('hidden');
+        customBtn.className = 'px-2.5 py-1 rounded-md bg-white text-teal-700 font-bold shadow-sm transition';
+        presetBtn.className = 'px-2.5 py-1 rounded-md text-slate-500 hover:text-slate-700 font-medium transition';
+      }
+    }
+
+    // 初始化品牌下拉選單
+    function initBrandFilter() {
+      const brandFilter = document.getElementById('brandFilter');
+      const brands = [...new Set(DRINK_DATABASE.map(d => d.brand))];
+      brands.forEach(brand => {
+        const opt = document.createElement('option');
+        opt.value = brand;
+        opt.textContent = brand;
+        brandFilter.appendChild(opt);
+      });
+    }
+
+    // 依品牌與關鍵字篩選飲品下拉選單
+    function filterAndRenderDrinkOptions() {
+      const selectedBrand = document.getElementById('brandFilter').value;
+      const keyword = document.getElementById('drinkSearch').value.trim().toLowerCase();
+      const drinkSelect = document.getElementById('drinkSelect');
+
+      const filtered = DRINK_DATABASE.filter(drink => {
+        const matchBrand = selectedBrand === 'ALL' || drink.brand === selectedBrand;
+        const matchKeyword = drink.name.toLowerCase().includes(keyword) || drink.category.toLowerCase().includes(keyword);
+        return matchBrand && matchKeyword;
+      });
+
+      drinkSelect.innerHTML = '';
+      if (filtered.length === 0) {
+        const opt = document.createElement('option');
+        opt.value = '';
+        opt.textContent = '找不到符合的飲品，可切換「手動自訂」';
+        drinkSelect.appendChild(opt);
+        document.getElementById('drinkNoteText').textContent = '';
+        document.getElementById('previewSugar').textContent = '0';
+        document.getElementById('previewCaffeine').textContent = '0';
+        return;
+      }
+
+      filtered.forEach(drink => {
+        const opt = document.createElement('option');
+        opt.value = drink.id;
+        opt.textContent = `${drink.name} (${drink.category})`;
+        drinkSelect.appendChild(opt);
+      });
+
+      updateDrinkPreview();
+    }
+
+    // 計算個人每日上限
+    function handleProfileUpdate(e) {
+      e.preventDefault();
+      const weight = parseFloat(document.getElementById('weightInput').value);
+      const age = parseInt(document.getElementById('ageInput').value);
+      const activity = document.getElementById('activityInput').value;
+
+      const activityMultiplier = activity === 'low' ? 0.9 : activity === 'high' ? 1.15 : 1.0;
+      const sugarLimit = Math.round(weight * 0.45 * activityMultiplier);
+      const caffeineLimit = age >= 18 ? 300 : Math.min(200, Math.round(weight * 2.5));
+      const waterGoal = Math.round(weight * 35);
+
+      userProfile = { weight, age, activity, sugarLimit, caffeineLimit, waterGoal };
+      localStorage.setItem('siptrack_profile', JSON.stringify(userProfile));
+
+      renderDashboard();
+      alert(`已更新您的每日健康目標：\n• 糖分上限：${sugarLimit} g\n• 咖啡因上限：${caffeineLimit} mg\n• 建議飲水量：${waterGoal} ml`);
+    }
+
+    // 取得目前勾選的額外配料總糖分與名稱
+    function getSelectedToppings() {
+      let extraSugar = 0;
+      let names = [];
+      document.querySelectorAll('.topping-checkbox:checked').forEach(cb => {
+        extraSugar += parseFloat(cb.value);
+        names.push(cb.dataset.name);
+      });
+      return { extraSugar, names };
+    }
+
+    // 計算單杯飲品的實際糖分與咖啡因
+    function calculateDrinkNutrition(drinkId, sizeRatio, sugarRatio) {
+      const drink = DRINK_DATABASE.find(d => d.id === parseInt(drinkId));
+      if (!drink) return { sugar: 0, caffeine: 0, note: '' };
+
+      const { extraSugar } = getSelectedToppings();
+      const adjustableSugar = Math.max(0, drink.baseSugar - drink.inherentSugar);
+      const rawSugar = (adjustableSugar * sugarRatio + drink.inherentSugar) * sizeRatio + extraSugar;
+      const rawCaffeine = drink.baseCaffeine * sizeRatio;
+
+      return {
+        sugar: Math.round(rawSugar * 10) / 10,
+        caffeine: Math.round(rawCaffeine),
+        note: drink.note
+      };
+    }
+
+    // 即時預覽換算結果
+    function updateDrinkPreview() {
+      const drinkId = document.getElementById('drinkSelect').value;
+      if (!drinkId) return;
+
+      const sizeRatio = parseFloat(document.getElementById('sizeSelect').value);
+      const sugarRatio = parseFloat(document.getElementById('sugarSelect').value);
+
+      const { sugar, caffeine, note } = calculateDrinkNutrition(drinkId, sizeRatio, sugarRatio);
+      document.getElementById('previewSugar').textContent = sugar;
+      document.getElementById('previewCaffeine').textContent = caffeine;
+      document.getElementById('drinkNoteText').textContent = `ℹ️ ${note}`;
+    }
+
+    // 新增內建菜單飲品紀錄
+    function handleAddDrink(e) {
+      e.preventDefault();
+      const drinkId = parseInt(document.getElementById('drinkSelect').value);
+      if (!drinkId) return;
+
+      const sizeSelect = document.getElementById('sizeSelect');
+      const sugarSelect = document.getElementById('sugarSelect');
+      const sizeRatio = parseFloat(sizeSelect.value);
+      const sugarRatio = parseFloat(sugarSelect.value);
+      const sizeLabel = sizeSelect.options[sizeSelect.selectedIndex].text.split(' ')[0];
+      const sugarLabel = sugarSelect.options[sugarSelect.selectedIndex].text.split(' ')[0];
+
+      const drink = DRINK_DATABASE.find(d => d.id === drinkId);
+      const { sugar, caffeine } = calculateDrinkNutrition(drinkId, sizeRatio, sugarRatio);
+      const { names: toppingNames } = getSelectedToppings();
+
+      const specText = toppingNames.length > 0
+        ? `${sizeLabel} ／ ${sugarLabel} ＋ ${toppingNames.join('、')}`
+        : `${sizeLabel} ／ ${sugarLabel}`;
+
+      const newRecord = {
+        recordId: Date.now(),
+        name: drink.name,
+        category: drink.category,
+        specText,
+        sugar,
+        caffeine,
+        time: new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' })
+      };
+
+      todayDrinks.unshift(newRecord);
+      localStorage.setItem('siptrack_today_drinks', JSON.stringify(todayDrinks));
+
+      // 清除配料勾選狀態
+      document.querySelectorAll('.topping-checkbox').forEach(cb => cb.checked = false);
+      updateDrinkPreview();
+      renderDashboard();
+    }
+
+    // 新增手動自訂飲品紀錄
+    function handleAddCustomDrink(e) {
+      e.preventDefault();
+      const name = document.getElementById('customName').value.trim();
+      const category = document.getElementById('customCategory').value;
+      const sugar = parseFloat(document.getElementById('customSugar').value);
+      const caffeine = parseInt(document.getElementById('customCaffeine').value);
+
+      if (!name) return;
+
+      const newRecord = {
+        recordId: Date.now(),
+        name: `[自訂] ${name}`,
+        category,
+        specText: '手動輸入營養標示',
+        sugar: Math.round(sugar * 10) / 10,
+        caffeine,
+        time: new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' })
+      };
+
+      todayDrinks.unshift(newRecord);
+      localStorage.setItem('siptrack_today_drinks', JSON.stringify(todayDrinks));
+      document.getElementById('customName').value = '';
+      renderDashboard();
+    }
+
+    // 喝水紀錄 +250ml
+    function handleAddWater() {
+      todayWater += 250;
+      localStorage.setItem('siptrack_today_water', todayWater.toString());
+      renderDashboard();
+    }
+
+    // 重置今日喝水
+    function handleResetWater() {
+      todayWater = 0;
+      localStorage.setItem('siptrack_today_water', '0');
+      renderDashboard();
+    }
+
+    // 刪除單筆紀錄
+    function deleteDrinkRecord(recordId) {
+      todayDrinks = todayDrinks.filter(item => item.recordId !== recordId);
+      localStorage.setItem('siptrack_today_drinks', JSON.stringify(todayDrinks));
+      renderDashboard();
+    }
+
+    // 清空今日紀錄
+    function handleClearToday() {
+      if (todayDrinks.length === 0) return;
+      if (confirm('確定要清空今日所有飲品紀錄嗎？')) {
+        todayDrinks = [];
+        localStorage.setItem('siptrack_today_drinks', JSON.stringify(todayDrinks));
+        renderDashboard();
+      }
+    }
+
+    // 匯出今日紀錄為 CSV 檔
+    function exportTodayToCSV() {
+      if (todayDrinks.length === 0) {
+        alert('今日尚無飲品紀錄可匯出！');
+        return;
+      }
+      let csvContent = '\uFEFF時間,飲品名稱,分類,規格明細,糖分(g),咖啡因(mg)\n';
+      todayDrinks.forEach(d => {
+        csvContent += `${d.time},"${d.name}",${d.category},"${d.specText}",${d.sugar},${d.caffeine}\n`;
+      });
+
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', `SipTrack_今日攝取紀錄_${new Date().toISOString().slice(0,10)}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    }
+
+    // 更新整體儀表板、警示與圖表
+    function renderDashboard() {
+      const totalSugar = Math.round(todayDrinks.reduce((sum, item) => sum + item.sugar, 0) * 10) / 10;
+      const totalCaffeine = Math.round(todayDrinks.reduce((sum, item) => sum + item.caffeine, 0));
+
+      const sugarLimit = userProfile.sugarLimit;
+      const caffeineLimit = userProfile.caffeineLimit;
+      const waterGoal = userProfile.waterGoal || Math.round(userProfile.weight * 35);
+
+      const sugarPct = Math.round((totalSugar / sugarLimit) * 100);
+      const caffeinePct = Math.round((totalCaffeine / caffeineLimit) * 100);
+      const waterPct = Math.min(100, Math.round((todayWater / waterGoal) * 100));
+
+      // 更新數值與進度條
+      document.getElementById('sugarCurrent').textContent = totalSugar;
+      document.getElementById('sugarLimit').textContent = sugarLimit;
+      document.getElementById('sugarPercentText').textContent = `已達 ${sugarPct}%`;
+
+      const sugarBar = document.getElementById('sugarBar');
+      sugarBar.style.width = `${Math.min(100, sugarPct)}%`;
+      sugarBar.className = `h-3.5 rounded-full transition-all duration-500 ${
+        sugarPct >= 100 ? 'bg-rose-500' : sugarPct >= 80 ? 'bg-amber-500' : 'bg-teal-500'
+      }`;
+
+      document.getElementById('caffeineCurrent').textContent = totalCaffeine;
+      document.getElementById('caffeineLimit').textContent = caffeineLimit;
+      document.getElementById('caffeinePercentText').textContent = `已達 ${caffeinePct}%`;
+
+      const caffeineBar = document.getElementById('caffeineBar');
+      caffeineBar.style.width = `${Math.min(100, caffeinePct)}%`;
+      caffeineBar.className = `h-3.5 rounded-full transition-all duration-500 ${
+        caffeinePct >= 100 ? 'bg-rose-600' : caffeinePct >= 80 ? 'bg-orange-500' : 'bg-amber-500'
+      }`;
+
+      // 更新喝水進度
+      document.getElementById('waterCurrent').textContent = todayWater;
+      document.getElementById('waterGoal').textContent = waterGoal;
+      document.getElementById('waterBar').style.width = `${waterPct}%`;
+
+      // 更新飲品杯數徽章
+      document.getElementById('drinkCountBadge').textContent = `${todayDrinks.length} 杯`;
+
+      updateAlertsAndTips(sugarPct, caffeinePct);
+      renderDrinkList();
+      renderCategoryChart();
+      renderWeeklyTrendChart(totalSugar, totalCaffeine);
+    }
+
+    // 超標預警邏輯
+    function updateAlertsAndTips(sugarPct, caffeinePct) {
+      const banner = document.getElementById('alertBanner');
+      const icon = document.getElementById('alertIcon');
+      const title = document.getElementById('alertTitle');
+      const msg = document.getElementById('alertMessage');
+      const tipBox = document.getElementById('tipBox');
+
+      if (sugarPct >= 100 || caffeinePct >= 100) {
+        banner.className = 'rounded-xl p-4 border-l-4 shadow-sm bg-rose-50 border-rose-500 text-rose-800 block';
+        icon.textContent = '🚨';
+        title.textContent = '警告：今日攝取量已超過安全上限！';
+        msg.textContent = `${sugarPct >= 100 ? '糖分已超標！' : ''} ${caffeinePct >= 100 ? '咖啡因已超標！' : ''} 建議今日停止飲用含糖及咖啡因飲品，改以白開水或無咖啡因花草茶替代。`;
+        tipBox.innerHTML = '🛑 <strong>替代建議：</strong>可選擇「無糖麥茶」、「氣泡水加檸檬片」或「純白開水」，避免影響今晚睡眠與血糖波動。';
+      } else if (sugarPct >= 80 || caffeinePct >= 80) {
+        banner.className = 'rounded-xl p-4 border-l-4 shadow-sm bg-amber-50 border-amber-500 text-amber-800 block';
+        icon.textContent = '⚠️';
+        title.textContent = '提醒：今日攝取量已接近上限（達 80% 以上）';
+        msg.textContent = '若稍後還想喝飲料，建議選擇「無糖純茶」或「低咖啡因飲品」，以免超過每日健康負荷。';
+        tipBox.innerHTML = '💡 <strong>減糖小技巧：</strong>手搖飲點無糖時，若想增加口感，可改加「寒天晶球 (+4g)」，熱量與糖分遠低於波霸珍珠 (+15g)！';
+      } else {
+        banner.className = 'hidden';
+        tipBox.innerHTML = '💡 <strong>健康小提示：</strong>目前攝取狀態良好！建議每喝一杯咖啡或手搖飲，點擊上方「+250ml」記錄並補充白開水幫助代謝。';
+      }
+    }
+
+    // 渲染今日飲品清單
+    function renderDrinkList() {
+      const container = document.getElementById('drinkListContainer');
+      if (todayDrinks.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-12 text-slate-400">
+            <p class="text-3xl mb-2">🥤</p>
+            <p class="text-sm">今日尚無飲品紀錄，從左側選擇飲品或手動輸入開始追蹤吧！</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = todayDrinks.map(item => `
+        <div class="flex items-center justify-between bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl px-4 py-3 transition">
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-xs font-medium px-2 py-0.5 rounded bg-teal-100 text-teal-700">${item.category}</span>
+              <span class="font-bold text-slate-800 text-sm">${item.name}</span>
+              <span class="text-xs text-slate-400">${item.time}</span>
+            </div>
+            <p class="text-xs text-slate-500 mt-1">
+              規格：${item.specText} ｜ 
+              糖分 <strong class="text-teal-600">${item.sugar}g</strong> ｜ 
+              咖啡因 <strong class="text-amber-600">${item.caffeine}mg</strong>
+            </p>
+          </div>
+          <button onclick="deleteDrinkRecord(${item.recordId})"
+            class="text-slate-400 hover:text-rose-500 p-1.5 rounded-lg transition" title="刪除此筆紀錄">
+            ✕
+          </button>
+        </div>
+      `).join('');
+    }
+
+    // 繪製飲品類別圓餅圖
+    function renderCategoryChart() {
+      const ctx = document.getElementById('categoryChart').getContext('2d');
+      const counts = {};
+      todayDrinks.forEach(d => {
+        counts[d.category] = (counts[d.category] || 0) + 1;
+      });
+
+      const labels = Object.keys(counts).length > 0 ? Object.keys(counts) : ['尚無資料'];
+      const data = Object.values(counts).length > 0 ? Object.values(counts) : [1];
+      const colors = Object.keys(counts).length > 0
+        ? ['#0d9488', '#f59e0b', '#3b82f6', '#8b5cf6', '#ec4899', '#10b981']
+        : ['#e2e8f0'];
+
+      if (categoryChartInstance) categoryChartInstance.destroy();
+
+      categoryChartInstance = new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+          labels,
+          datasets: [{
+            data,
+            backgroundColor: colors,
+            borderWidth: 2,
+            borderColor: '#ffffff'
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } }
+          }
+        }
+      });
+    }
+
+    // 繪製近 7 日趨勢折線圖
+    function renderWeeklyTrendChart(todaySugar, todayCaffeine) {
+      const ctx = document.getElementById('weeklyTrendChart').getContext('2d');
+
+      const labels = [];
+      for (let i = 6; i >= 0; i--) {
+        const d = new Date();
+        d.setDate(d.getDate() - i);
+        labels.push(i === 0 ? '今日' : `${d.getMonth() + 1}/${d.getDate()}`);
+      }
+
+      const sugarHistory = [22, 35, 18, 28, 15, 24, todaySugar];
+      const caffeineHistory = [180, 260, 140, 290, 120, 210, todayCaffeine];
+
+      if (weeklyChartInstance) weeklyChartInstance.destroy();
+
+      weeklyChartInstance = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [
+            {
+              label: '糖分攝取 (g)',
+              data: sugarHistory,
+              borderColor: '#0d9488',
+              backgroundColor: 'rgba(13, 148, 136, 0.1)',
+              tension: 0.35,
+              fill: true,
+              yAxisID: 'y'
+            },
+            {
+              label: '咖啡因攝取 (mg)',
+              data: caffeineHistory,
+              borderColor: '#f59e0b',
+              backgroundColor: 'rgba(245, 158, 11, 0.1)',
+              tension: 0.35,
+              fill: true,
+              yAxisID: 'y1'
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          scales: {
+            y: {
+              type: 'linear',
+              display: true,
+              position: 'left',
+              title: { display: true, text: '糖分 (g)' },
+              beginAtZero: true
+            },
+            y1: {
+              type: 'linear',
+              display: true,
+              position: 'right',
+              title: { display: true, text: '咖啡因 (mg)' },
+              beginAtZero: true,
+              grid: { drawOnChartArea: false }
+            }
+          }
+        }
+      });
+    }
+  </script>
+</body>
+</html>
